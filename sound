@@ -1,6 +1,5 @@
--- NeonHud.client.lua
+-- NeonHud.client.lua  (v2.1 — fixed)
 -- LocalScript -> StarterPlayer > StarterPlayerScripts
--- HUD "spettacolare": nebulosa animata, particelle, glow HSV, ripple, shimmer, parallax glow.
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -16,11 +15,14 @@ local theme = {
 	surfaceHi = Color3.fromRGB(32, 32, 48),
 	text      = Color3.fromRGB(240, 240, 255),
 	textDim   = Color3.fromRGB(150, 150, 175),
-	accent    = Color3.fromRGB(150, 90, 255),   -- viola neon
-	cyan      = Color3.fromRGB(80, 230, 255),   -- ciano neon
+	accent    = Color3.fromRGB(150, 90, 255),
+	cyan      = Color3.fromRGB(80, 230, 255),
 	pink      = Color3.fromRGB(255, 90, 200),
 }
 
+------------------------------------------------------------------
+-- GUI ROOT
+------------------------------------------------------------------
 local gui = Instance.new("ScreenGui")
 gui.Name = "NeonHud"
 gui.ResetOnSpawn = false
@@ -30,8 +32,6 @@ gui.Parent = playerGui
 ------------------------------------------------------------------
 -- HELPERS
 ------------------------------------------------------------------
-
--- Glow radiale falso: N frame concentrici con trasparenza crescente.
 local function radialGlow(parent, color, diameter, rings)
 	rings = rings or 6
 	local holder = Instance.new("Frame")
@@ -64,9 +64,9 @@ local function corner(parent, radius)
 	local c = Instance.new("UICorner")
 	c.CornerRadius = UDim.new(0, radius)
 	c.Parent = parent
+	return c
 end
 
--- Ripple: onda circolare espansa al click.
 local function ripple(host, position, color)
 	local r = Instance.new("Frame")
 	r.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -77,29 +77,16 @@ local function ripple(host, position, color)
 	r.Position = position
 	r.ZIndex = 5
 	r.Parent = host
-	local c = Instance.new("UICorner")
-	c.CornerRadius = UDim.new(1, 0)
-	c.Parent = r
+	corner(r, math.huge)
 	local size = math.max(host.AbsoluteSize.X, host.AbsoluteSize.Y) * 2.2
 	TweenService:Create(r, TweenInfo.new(0.55, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {
 		Size = UDim2.fromOffset(size, size),
 		BackgroundTransparency = 1,
 	}):Play()
-	r.Destroy:Connect(function() end)
-	task.delay(0.6, function() if r then r:Destroy() end end)
-	return r
-end
-
--- Animazione d'ingresso con stagger: scivola + fade.
-local function revealIn(element, order, delayTime)
-	element.Position = element.Position + UDim2.new(0, -26, 0, 0)
-	element.BackgroundTransparency = 1
-	task.delay(delayTime, function()
-		TweenService:Create(element, TweenInfo.new(0.45, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
-			Position = element.Position - UDim2.new(0, -26, 0, 0),
-			BackgroundTransparency = element:GetAttribute("RestTransparency") or 0.2,
-		}):Play()
+	task.delay(0.6, function()
+		if r and r.Parent then r:Destroy() end
 	end)
+	return r
 end
 
 ------------------------------------------------------------------
@@ -107,7 +94,7 @@ end
 ------------------------------------------------------------------
 local mainFrame = Instance.new("Frame")
 mainFrame.Name = "MainFrame"
-mainFrame.Size = UDim2.fromOffset(440, 540)
+mainFrame.Size = UDim2.fromOffset(460, 520)
 mainFrame.Position = UDim2.fromScale(0.5, 0.5)
 mainFrame.AnchorPoint = Vector2.new(0.5, 0.5)
 mainFrame.BackgroundColor3 = theme.surface
@@ -118,7 +105,6 @@ mainFrame.Parent = gui
 corner(mainFrame, 20)
 mainFrame:SetAttribute("RestTransparency", 0.08)
 
--- Clip: tutto ciò che nasce dentro resta dentro l'angolo arrotondato.
 local clip = Instance.new("Frame")
 clip.Name = "Clip"
 clip.Size = UDim2.new(1, 0, 1, 0)
@@ -129,7 +115,7 @@ clip.Parent = mainFrame
 corner(clip, 20)
 
 ------------------------------------------------------------------
--- EFFECT 1: nebulosa animata (3 gradienti che ruotano in controllore)
+-- EFFECT 1: nebula animata
 ------------------------------------------------------------------
 local nebula = {}
 local nebulaSpecs = {
@@ -163,36 +149,7 @@ for _, spec in ipairs(nebulaSpecs) do
 end
 
 ------------------------------------------------------------------
--- EFFECT 2: particelle fluttuanti (due tipi: scintille e puntini)
-------------------------------------------------------------------
-local particles = {}
-local function spawnParticles(count)
-	for _ = 1, count do
-		local big = math.random() > 0.72
-		local p = Instance.new("Frame")
-		local s = big and math.random(5, 9) or math.random(2, 4)
-		p.Size = UDim2.fromOffset(s, s)
-		p.BackgroundColor3 = (big and math.random() > 0.5) and theme.cyan or theme.accent
-		p.BackgroundTransparency = math.random(35, 70) / 100
-		p.BorderSizePixel = 0
-		p.ZIndex = 1
-		p.Parent = clip
-		corner(p, math.huge)
-		if big then
-			radialGlow(p, p.BackgroundColor3, s * 4, 4)
-		end
-		table.insert(particles, {
-			frame = p,
-			speed = math.random(18, 70) / 1000,
-			offset = math.random() * math.pi * 2,
-			wobble = math.random(6, 22) / 1000,
-		})
-	end
-end
-spawnParticles(38)
-
-------------------------------------------------------------------
--- EFFECT 3: scan sweep (riga luminosa che scansiona la finestra)
+-- EFFECT 2: scan sweep
 ------------------------------------------------------------------
 local scan = Instance.new("Frame")
 scan.Name = "ScanLine"
@@ -204,9 +161,9 @@ scan.ZIndex = 6
 scan.Parent = clip
 local scanGlow = Instance.new("UIGradient")
 scanGlow.Color = ColorSequence.new({
-	ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 255, 255, 0)),
+	ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 255, 255)),
 	ColorSequenceKeypoint.new(0.5, theme.cyan),
-	ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 255, 255, 0)),
+	ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 255, 255)),
 })
 scanGlow.Transparency = NumberSequence.new({ 0.6, 0, 0.6 })
 scanGlow.Parent = scan
@@ -221,15 +178,26 @@ task.spawn(function()
 end)
 
 ------------------------------------------------------------------
--- EFFECT 4: mouse-reactive glow (aloni che seguono il puntatore)
+-- EFFECT 3: mouse-reactive glow
 ------------------------------------------------------------------
 local mouseGlow = radialGlow(clip, theme.accent, 260, 8)
 mouseGlow.Position = UDim2.fromScale(0.5, 0.5)
 local mouseTarget = Vector2.new(0.5, 0.5)
 local mouseCurrent = Vector2.new(0.5, 0.5)
 
+mainFrame.MouseMoved:Connect(function(x, y)
+	local absPos = mainFrame.AbsolutePosition
+	local absSize = mainFrame.AbsoluteSize
+	if absSize.X > 0 and absSize.Y > 0 then
+		mouseTarget = Vector2.new(
+			math.clamp((x - absPos.X) / absSize.X, 0, 1),
+			math.clamp((y - absPos.Y) / absSize.Y, 0, 1)
+		)
+	end
+end)
+
 ------------------------------------------------------------------
--- EFFECT 5: bordo HSV animato (hue cycling sullo stroke)
+-- EFFECT 4: bordo animato
 ------------------------------------------------------------------
 local borderStroke = Instance.new("UIStroke")
 borderStroke.Color = theme.accent
@@ -245,93 +213,7 @@ outerGlowStroke.Transparency = 0.88
 outerGlowStroke.Parent = mainFrame
 
 ------------------------------------------------------------------
--- HEADER + titolo con shimmer
-------------------------------------------------------------------
-local header = Instance.new("Frame")
-header.Name = "Header"
-header.Size = UDim2.new(1, 0, 0, 64)
-header.BackgroundColor3 = Color3.fromRGB(16, 16, 26)
-header.BackgroundTransparency = 0.15
-header.BorderSizePixel = 0
-header.ZIndex = 3
-header.Parent = clip
-corner(header, 20)
-local headerFix = Instance.new("Frame")
-headerFix.Size = UDim2.new(1, 0, 0, 16)
-headerFix.Position = UDim2.new(0, 0, 1, -16)
-headerFix.BackgroundColor3 = Color3.fromRGB(16, 16, 26)
-headerFix.BackgroundTransparency = 0.15
-headerFix.BorderSizePixel = 0
-headerFix.ZIndex = 3
-headerFix.Parent = header
-
-local title = Instance.new("TextLabel")
-title.Name = "Title"
-title.Size = UDim2.new(1, -100, 1, 0)
-title.Position = UDim2.new(0, 20, 0, 0)
-title.BackgroundTransparency = 1
-title.Font = Enum.Font.GothamBold
-title.TextSize = 20
-title.Text = "  ✦ NEON CHEAT MENU"
-title.TextXAlignment = Enum.TextXAlignment.Left
-title.TextColor3 = theme.text
-title.ZIndex = 4
-title.Parent = header
-local titleGrad = Instance.new("UIGradient")
-titleGrad.Color = ColorSequence.new({
-	ColorSequenceKeypoint.new(0, theme.cyan),
-	ColorSequenceKeypoint.new(0.5, theme.accent),
-	ColorSequenceKeypoint.new(1, theme.pink),
-})
-titleGrad.Parent = title
-
--- Shimmer: highlight bianco che attraversa il testo.
-local shimmer = Instance.new("Frame")
-shimmer.Size = UDim2.new(0, 60, 1, 0)
-shimmer.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-shimmer.BackgroundTransparency = 0.86
-shimmer.BorderSizePixel = 0
-shimmer.ZIndex = 5
-shimmer.Parent = header
-local shimmerGrad = Instance.new("UIGradient")
-shimmerGrad.Transparency = NumberSequence.new({
-	NumberSequenceKeypoint.new(0, 1),
-	NumberSequenceKeypoint.new(0.5, 0),
-	NumberSequenceKeypoint.new(1, 1),
-})
-shimmerGrad.Parent = shimmer
-task.spawn(function()
-	while shimmer.Parent do
-		shimmer.Position = UDim2.new(0, -70, 0, 0)
-		TweenService:Create(shimmer, TweenInfo.new(1.5, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), {
-			Position = UDim2.new(1, 10, 0, 0),
-		}):Play()
-		task.wait(3.2)
-	end
-end)
-
-local closeBtn = Instance.new("TextButton")
-closeBtn.Name = "MinimizeButton"
-closeBtn.Size = UDim2.fromOffset(32, 32)
-closeBtn.Position = UDim2.new(1, -44, 0.5, -16)
-closeBtn.BackgroundColor3 = theme.surfaceHi
-closeBtn.BackgroundTransparency = 0.3
-closeBtn.Text = "—"
-closeBtn.Font = Enum.Font.GothamBold
-closeBtn.TextSize = 18
-closeBtn.TextColor3 = theme.textDim
-closeBtn.AutoButtonColor = false
-closeBtn.ZIndex = 5
-closeBtn.Parent = header
-corner(closeBtn, 9)
-local closeStroke = Instance.new("UIStroke")
-closeStroke.Color = theme.textDim
-closeStroke.Thickness = 1
-closeStroke.Transparency = 0.65
-closeStroke.Parent = closeBtn
-
-------------------------------------------------------------------
--- CONTENT
+-- CONTENT + SCROLLBAR
 ------------------------------------------------------------------
 local content = Instance.new("Frame")
 content.Name = "Content"
@@ -348,7 +230,7 @@ listLayout.Parent = content
 
 local scrollbar = Instance.new("ScrollingFrame")
 scrollbar.Name = "Scroll"
-scrollbar.Size = UDim2.new(1, 8, 1, 0)
+scrollbar.Size = UDim2.new(1, 0, 1, 0)
 scrollbar.BackgroundTransparency = 1
 scrollbar.BorderSizePixel = 0
 scrollbar.ScrollBarThickness = 3
@@ -363,10 +245,15 @@ innerList.Padding = UDim.new(0, 13)
 innerList.SortOrder = Enum.SortOrder.LayoutOrder
 innerList.Parent = scrollbar
 
+-- Alias per compatibilità con le sezioni successive
+local panel = mainFrame
+local screenGui = gui
+local scrollFrame = scrollbar
+
 ------------------------------------------------------------------
 -- TOGGLE
 ------------------------------------------------------------------
-local function createToggle(name, order, callback)
+local function createToggle(name, order, defaultOn, callback)
 	local frame = Instance.new("Frame")
 	frame.Name = name .. "_Toggle"
 	frame.Size = UDim2.new(1, 0, 0, 56)
@@ -376,7 +263,6 @@ local function createToggle(name, order, callback)
 	frame.LayoutOrder = order
 	frame.ZIndex = 3
 	frame.Parent = scrollbar
-	frame:SetAttribute("RestTransparency", 0.18)
 	corner(frame, 12)
 
 	local stroke = Instance.new("UIStroke")
@@ -385,11 +271,29 @@ local function createToggle(name, order, callback)
 	stroke.Transparency = 0.72
 	stroke.Parent = frame
 
-	-- alone interno acceso quando ON
-	local onGlow = radialGlow(frame, theme.accent, 120, 5)
-	onGlow.AnchorPoint = Vector2.new(0.5, 0.5)
-	onGlow.Position = UDim2.fromScale(0.5, 0.5)
-	for _, d in ipairs(onGlow:GetChildren()) do d.BackgroundTransparency = 1 end
+	local glow = radialGlow(frame, theme.accent, 120, 5)
+	glow.AnchorPoint = Vector2.new(1, 0.5)
+	glow.Position = UDim2.new(1, -36, 0.5, 0)
+	for _, d in ipairs(glow:GetChildren()) do d.BackgroundTransparency = 1 end
+
+	local particleHolder = Instance.new("Frame")
+	particleHolder.Size = UDim2.new(0, 80, 0, 80)
+	particleHolder.AnchorPoint = Vector2.new(1, 0.5)
+	particleHolder.Position = UDim2.new(1, -36, 0.5, 0)
+	particleHolder.BackgroundTransparency = 1
+	particleHolder.ZIndex = 2
+	particleHolder.Parent = frame
+	for i = 1, 6 do
+		local p = Instance.new("Frame")
+		p.Size = UDim2.fromOffset(math.random(2, 4), math.random(2, 4))
+		p.Position = UDim2.new(math.random(), math.random(), math.random(), math.random())
+		p.BackgroundColor3 = theme.accent
+		p.BackgroundTransparency = 1
+		p.BorderSizePixel = 0
+		p.ZIndex = 2
+		p.Parent = particleHolder
+		corner(p, 999)
+	end
 
 	local label = Instance.new("TextLabel")
 	label.Size = UDim2.new(1, -90, 1, 0)
@@ -403,99 +307,119 @@ local function createToggle(name, order, callback)
 	label.ZIndex = 4
 	label.Parent = frame
 
-	local switch = Instance.new("Frame")
-	switch.Size = UDim2.fromOffset(52, 28)
-	switch.Position = UDim2.new(1, -68, 0.5, -14)
-	switch.BackgroundColor3 = Color3.fromRGB(42, 42, 58)
-	switch.BorderSizePixel = 0
-	switch.ZIndex = 4
-	switch.Parent = frame
-	corner(switch, math.huge)
+	local track = Instance.new("Frame")
+	track.Name = "Track"
+	track.Size = UDim2.fromOffset(48, 26)
+	track.Position = UDim2.new(1, -64, 0.5, -13)
+	track.BackgroundColor3 = defaultOn and theme.accent or theme.surfaceHi
+	track.BackgroundTransparency = defaultOn and 0.1 or 0.3
+	track.BorderSizePixel = 0
+	track.ZIndex = 5
+	track.Parent = frame
+	corner(track, 13)
+
+	local trackStroke = Instance.new("UIStroke")
+	trackStroke.Color = theme.accent
+	trackStroke.Thickness = 1
+	trackStroke.Transparency = defaultOn and 0.5 or 0.75
+	trackStroke.Parent = track
 
 	local knob = Instance.new("Frame")
-	knob.Size = UDim2.fromOffset(22, 22)
-	knob.Position = UDim2.new(0, 3, 0.5, -11)
-	knob.BackgroundColor3 = Color3.fromRGB(160, 160, 185)
+	knob.Name = "Knob"
+	knob.Size = UDim2.fromOffset(20, 20)
+	knob.Position = defaultOn and UDim2.new(1, -22, 0.5, -10) or UDim2.new(0, 3, 0.5, -10)
+	knob.BackgroundColor3 = theme.text
 	knob.BorderSizePixel = 0
-	knob.ZIndex = 5
-	knob.Parent = switch
-	corner(knob, math.huge)
+	knob.ZIndex = 6
+	knob.Parent = track
+	corner(knob, 10)
 
-	local isOn = false
+	local knobGlow = Instance.new("Frame")
+	knobGlow.Size = UDim2.fromOffset(30, 30)
+	knobGlow.Position = UDim2.new(0.5, -15, 0.5, -15)
+	knobGlow.BackgroundTransparency = defaultOn and 0.6 or 1
+	knobGlow.BackgroundColor3 = theme.accent
+	knobGlow.BorderSizePixel = 0
+	knobGlow.ZIndex = 5
+	knobGlow.Parent = knob
+	corner(knobGlow, 15)
+
+	local isOn = defaultOn or false
+
 	local hit = Instance.new("TextButton")
 	hit.Size = UDim2.new(1, 0, 1, 0)
 	hit.BackgroundTransparency = 1
 	hit.Text = ""
-	hit.ZIndex = 6
+	hit.ZIndex = 7
 	hit.Parent = frame
 
-	hit.MouseButton1Click:Connect(function(pos)
+	hit.MouseButton1Click:Connect(function()
 		isOn = not isOn
-		ripple(frame, UDim2.fromOffset(
-			math.clamp(pos.X - 0, 0, frame.AbsoluteSize.X),
-			frame.AbsoluteSize.Y / 2
-		), isOn and theme.accent or Color3.fromRGB(90, 90, 110))
-
 		if isOn then
-			TweenService:Create(switch, TweenInfo.new(0.34, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+			TweenService:Create(track, TweenInfo.new(0.25, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
 				BackgroundColor3 = theme.accent,
+				BackgroundTransparency = 0.1,
 			}):Play()
-			TweenService:Create(knob, TweenInfo.new(0.34, EnumEnum.EasingStyle.Back, Enum.EasingDirection.Out), {
-				Position = UDim2.new(0, 27, 0.5, -11),
+			TweenService:Create(knob, TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+				Position = UDim2.new(1, -22, 0.5, -10),
 			}):Play()
-			TweenService:Create(knob, TweenInfo.new(0.34, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
-				BackgroundColor3 = Color3.fromRGB(255, 255, 255),
-			}):Play()
-			TweenService:Create(switch, TweenInfo.new(0.4, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-				Size = UDim2.fromOffset(54, 30),
-			}):Play()
-			TweenService:Create(onGlow.Parent or onGlow, TweenInfo.new(0.3), {BackgroundTransparency = 0}):Play()
-			for _, d in ipairs(onGlow:GetChildren()) do
-				TweenService:Create(d, TweenInfo.new(0.5, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-					BackgroundTransparency = 0.82,
-				}):Play()
+			TweenService:Create(knobGlow, TweenInfo.new(0.3), {BackgroundTransparency = 0.6}):Play()
+			TweenService:Create(trackStroke, TweenInfo.new(0.2), {Transparency = 0.5}):Play()
+			for _, d in ipairs(glow:GetChildren()) do d.BackgroundTransparency = 0.5 end
+			task.delay(0.4, function()
+				for _, d in ipairs(glow:GetChildren()) do
+					TweenService:Create(d, TweenInfo.new(0.5), {BackgroundTransparency = 1}):Play()
+				end
+			end)
+			for _, p in ipairs(particleHolder:GetChildren()) do
+				if p:IsA("Frame") then
+					p.Position = UDim2.new(0.5, 0, 0.5, 0)
+					p.BackgroundTransparency = 0.4
+					TweenService:Create(p, TweenInfo.new(0.6, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+						Position = UDim2.new(math.random(), math.random(0.2, 0.8), math.random(), math.random(0.2, 0.8)),
+						BackgroundTransparency = 1,
+					}):Play()
+				end
 			end
 		else
-			TweenService:Create(switch, TweenInfo.new(0.28, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-				BackgroundColor3 = Color3.fromRGB(42, 42, 58),
+			TweenService:Create(track, TweenInfo.new(0.25), {
+				BackgroundColor3 = theme.surfaceHi,
+				BackgroundTransparency = 0.3,
 			}):Play()
-			TweenService:Create(knob, TweenInfo.new(0.28, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
-				Position = UDim2.new(0, 3, 0.5, -11),
-				BackgroundColor3 = Color3.fromRGB(160, 160, 185),
+			TweenService:Create(knob, TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+				Position = UDim2.new(0, 3, 0.5, -10),
 			}):Play()
-			TweenService:Create(switch, TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-				Size = UDim2.fromOffset(52, 28),
-			}):Play()
-			for _, d in ipairs(onGlow:GetChildren()) do
-				TweenService:Create(d, TweenInfo.new(0.4, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
-					BackgroundTransparency = 1,
-				}):Play()
-			end
+			TweenService:Create(knobGlow, TweenInfo.new(0.25), {BackgroundTransparency = 1}):Play()
+			TweenService:Create(trackStroke, TweenInfo.new(0.2), {Transparency = 0.75}):Play()
 		end
-
 		if callback then callback(isOn) end
 	end)
 
-	-- hover glow
 	hit.MouseEnter:Connect(function()
 		TweenService:Create(frame, TweenInfo.new(0.2), {BackgroundTransparency = 0.08}):Play()
 		TweenService:Create(stroke, TweenInfo.new(0.2), {Transparency = 0.45}):Play()
+		TweenService:Create(knob, TweenInfo.new(0.2, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+			Size = UDim2.fromOffset(23, 23),
+		}):Play()
 	end)
 	hit.MouseLeave:Connect(function()
 		TweenService:Create(frame, TweenInfo.new(0.25), {BackgroundTransparency = 0.18}):Play()
 		TweenService:Create(stroke, TweenInfo.new(0.25), {Transparency = 0.72}):Play()
+		TweenService:Create(knob, TweenInfo.new(0.2), {
+			Size = UDim2.fromOffset(20, 20),
+		}):Play()
 	end)
 
 	return frame
 end
 
 ------------------------------------------------------------------
--- SLIDER
+-- SLIDER  (firma corretta: callback prima di suffix)
 ------------------------------------------------------------------
-local function createSlider(name, order, minVal, maxVal, defaultVal, callback)
+local function createSlider(name, order, minVal, maxVal, defaultVal, callback, suffix)
 	local frame = Instance.new("Frame")
 	frame.Name = name .. "_Slider"
-	frame.Size = UDim2.new(1, 0, 0, 72)
+	frame.Size = UDim2.new(1, 0, 0, 80)
 	frame.BackgroundColor3 = theme.surface
 	frame.BackgroundTransparency = 0.18
 	frame.BorderSizePixel = 0
@@ -510,128 +434,134 @@ local function createSlider(name, order, minVal, maxVal, defaultVal, callback)
 	stroke.Transparency = 0.72
 	stroke.Parent = frame
 
-	local glow = radialGlow(frame, theme.accent, 100, 4)
-	glow.AnchorPoint = Vector2.new(0.5, 0.5)
-	glow.Position = UDim2.fromScale(0.5, 0.5)
+	local glow = radialGlow(frame, theme.accent, 140, 4)
+	glow.AnchorPoint = Vector2.new(0.5, 0)
+	glow.Position = UDim2.new(0.5, 0, 0, 40)
 	for _, d in ipairs(glow:GetChildren()) do d.BackgroundTransparency = 1 end
 
+	local header = Instance.new("Frame")
+	header.Size = UDim2.new(1, -32, 0, 24)
+	header.Position = UDim2.new(0, 16, 0, 10)
+	header.BackgroundTransparency = 1
+	header.ZIndex = 4
+	header.Parent = frame
+
 	local label = Instance.new("TextLabel")
-	label.Size = UDim2.new(1, -32, 0, 20)
-	label.Position = UDim2.new(0, 16, 0, 10)
+	label.Size = UDim2.new(1, -80, 1, 0)
 	label.BackgroundTransparency = 1
 	label.Font = Enum.Font.GothamMedium
-	label.TextSize = 13
+	label.TextSize = 14
 	label.Text = name
 	label.TextColor3 = theme.text
 	label.TextXAlignment = Enum.TextXAlignment.Left
-	label.ZIndex = 4
-	label.Parent = frame
+	label.ZIndex = 5
+	label.Parent = header
 
-	local valLabel = Instance.new("TextLabel")
-	valLabel.Size = UDim2.new(0, 60, 0, 20)
-	valLabel.Position = UDim2.new(1, -76, 0, 10)
-	valLabel.BackgroundTransparency = 1
-	valLabel.Font = Enum.Font.GothamBold
-	valLabel.TextSize = 13
-	valLabel.Text = tostring(defaultVal)
-	valLabel.TextColor3 = theme.accent
-	valLabel.TextXAlignment = Enum.TextXAlignment.Right
-	valLabel.ZIndex = 4
-	valLabel.Parent = frame
+	local valueLabel = Instance.new("TextLabel")
+	valueLabel.Size = UDim2.new(0, 70, 1, 0)
+	valueLabel.Position = UDim2.new(1, -70, 0, 0)
+	valueLabel.BackgroundTransparency = 1
+	valueLabel.Font = Enum.Font.GothamBold
+	valueLabel.TextSize = 13
+	valueLabel.Text = tostring(defaultVal) .. (suffix or "")
+	valueLabel.TextColor3 = theme.accent
+	valueLabel.TextXAlignment = Enum.TextXAlignment.Right
+	valueLabel.ZIndex = 5
+	valueLabel.Parent = header
 
-	local track = Instance.new("Frame")
-	track.Size = UDim2.new(1, -32, 0, 6)
-	track.Position = UDim2.new(0, 16, 0, 44)
-	track.BackgroundColor3 = Color3.fromRGB(42, 42, 58)
-	track.BorderSizePixel = 0
-	track.ZIndex = 4
-	track.Parent = frame
-	corner(track, math.huge)
+	local trackBg = Instance.new("Frame")
+	trackBg.Name = "TrackBg"
+	trackBg.Size = UDim2.new(1, -32, 0, 6)
+	trackBg.Position = UDim2.new(0, 16, 0, 48)
+	trackBg.BackgroundColor3 = theme.surfaceHi
+	trackBg.BackgroundTransparency = 0.3
+	trackBg.BorderSizePixel = 0
+	trackBg.ZIndex = 4
+	trackBg.Parent = frame
+	corner(trackBg, 3)
 
 	local fill = Instance.new("Frame")
-	fill.Size = UDim2.fromScale(0, 1)
+	fill.Name = "Fill"
+	fill.Size = UDim2.new(0, 0, 1, 0)
 	fill.BackgroundColor3 = theme.accent
 	fill.BorderSizePixel = 0
 	fill.ZIndex = 5
-	fill.Parent = track
-	corner(fill, math.huge)
+	fill.Parent = trackBg
+	corner(fill, 3)
 
-	-- animated shimmer on the fill
 	local fillGlow = Instance.new("Frame")
-	fillGlow.Size = UDim2.new(1, 0, 1, 0)
-	fillGlow.BackgroundTransparency = 0.65
+	fillGlow.Name = "FillGlow"
+	fillGlow.Size = UDim2.new(1, 8, 1, 8)
+	fillGlow.Position = UDim2.new(0, -4, 0, -4)
+	fillGlow.BackgroundColor3 = theme.accent
+	fillGlow.BackgroundTransparency = 0.75
 	fillGlow.BorderSizePixel = 0
-	fillGlow.ZIndex = 6
+	fillGlow.ZIndex = 4
 	fillGlow.Parent = fill
-	corner(fillGlow, math.huge)
-	local fillGrad = Instance.new("UIGradient")
-	fillGrad.Color = ColorSequence.new({
-		ColorSequenceKeypoint.new(0, theme.accent),
-		ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 255, 255)),
-		ColorSequenceKeypoint.new(1, theme.accent),
-	})
-	fillGrad.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.4),
-		NumberSequenceKeypoint.new(0.5, 0.8),
-		NumberSequenceKeypoint.new(1, 0.4),
-	})
-	fillGrad.Parent = fillGlow
+	corner(fillGlow, 7)
 
 	local thumb = Instance.new("Frame")
+	thumb.Name = "Thumb"
 	thumb.Size = UDim2.fromOffset(18, 18)
 	thumb.AnchorPoint = Vector2.new(0.5, 0.5)
 	thumb.Position = UDim2.new(0, 0, 0.5, 0)
-	thumb.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+	thumb.BackgroundColor3 = theme.text
 	thumb.BorderSizePixel = 0
 	thumb.ZIndex = 6
-	thumb.Parent = track
-	corner(thumb, math.huge)
-	local thumbStroke = Instance.new("UIStroke")
-	thumbStroke.Color = theme.accent
-	thumbStroke.Thickness = 2
-	thumbStroke.Transparency = 0.3
-	thumbStroke.Parent = thumb
+	thumb.Parent = trackBg
+	corner(thumb, 9)
 
-	-- thumb glow ring
 	local thumbGlow = Instance.new("Frame")
 	thumbGlow.Size = UDim2.fromOffset(28, 28)
-	thumbGlow.AnchorPoint = Vector2.new(0.5, 0.5)
-	thumbGlow.Position = UDim2.fromScale(0.5, 0.5)
-	thumbGlow.BackgroundTransparency = 0.7
+	thumbGlow.Position = UDim2.new(0.5, -14, 0.5, -14)
 	thumbGlow.BackgroundColor3 = theme.accent
+	thumbGlow.BackgroundTransparency = 0.6
 	thumbGlow.BorderSizePixel = 0
 	thumbGlow.ZIndex = 5
 	thumbGlow.Parent = thumb
-	corner(thumbGlow, math.huge)
+	corner(thumbGlow, 14)
 
-	local currentValue = defaultVal
-	local function updateVisual(val)
+	local thumbStroke = Instance.new("UIStroke")
+	thumbStroke.Color = theme.accent
+	thumbStroke.Thickness = 1.5
+	thumbStroke.Transparency = 0.35
+	thumbStroke.Parent = thumb
+
+	local currentVal = defaultVal or minVal
+	local dragging = false
+
+	local function setFillAlpha(val)
 		local alpha = (val - minVal) / (maxVal - minVal)
 		fill.Size = UDim2.fromScale(alpha, 1)
 		thumb.Position = UDim2.new(alpha, 0, 0.5, 0)
-		valLabel.Text = tostring(math.floor(val))
 	end
-	updateVisual(defaultVal)
+	setFillAlpha(currentVal)
 
-	local dragging = false
-	local hitArea = Instance.new("TextButton")
-	hitArea.Size = UDim2.new(1, -32, 0, 28)
-	hitArea.Position = UDim2.new(0, 16, 0, 34)
-	hitArea.BackgroundTransparency = 1
-	hitArea.Text = ""
-	hitArea.ZIndex = 7
-	hitArea.Parent = frame
+	local function updateVal()
+		valueLabel.Text = tostring(math.floor(currentVal + 0.5)) .. (suffix or "")
+		setFillAlpha(currentVal)
+		if callback then callback(currentVal) end
+	end
 
-	hitArea.InputBegan:Connect(function(input)
-		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-			dragging = true
-			local relX = math.clamp((input.Position.X - track.AbsolutePosition.X) / track.AbsoluteSize.X, 0, 1)
-			local val = minVal + (maxVal - minVal) * relX
-			updateVisual(val)
-			if callback then callback(val) end
-			TweenService:Create(thumb, TweenInfo.new(0.15, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
-				Size = UDim2.fromOffset(22, 22),
-			}):Play()
+	local trackHit = Instance.new("TextButton")
+	trackHit.Name = "TrackHit"
+	trackHit.Size = UDim2.new(1, 20, 0, 30)
+	trackHit.Position = UDim2.new(0, -10, 0, -12)
+	trackHit.BackgroundTransparency = 1
+	trackHit.Text = ""
+	trackHit.ZIndex = 7
+	trackHit.Parent = trackBg
+
+	trackHit.MouseButton1Down:Connect(function()
+		dragging = true
+		TweenService:Create(thumb, TweenInfo.new(0.15, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+			Size = UDim2.fromOffset(22, 22),
+		}):Play()
+		TweenService:Create(thumbGlow, TweenInfo.new(0.15), {
+			BackgroundTransparency = 0.3,
+		}):Play()
+		for _, d in ipairs(glow:GetChildren()) do
+			d.BackgroundTransparency = 0.6
 		end
 	end)
 
@@ -642,36 +572,48 @@ local function createSlider(name, order, minVal, maxVal, defaultVal, callback)
 				TweenService:Create(thumb, TweenInfo.new(0.2, Enum.EasingStyle.Elastic, Enum.EasingDirection.Out), {
 					Size = UDim2.fromOffset(18, 18),
 				}):Play()
+				TweenService:Create(thumbGlow, TweenInfo.new(0.2), {
+					BackgroundTransparency = 0.6,
+				}):Play()
+				for _, d in ipairs(glow:GetChildren()) do
+					TweenService:Create(d, TweenInfo.new(0.4), {BackgroundTransparency = 1}):Play()
+				end
 			end
 		end
 	end)
 
 	UserInputService.InputChanged:Connect(function(input)
 		if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
-			local relX = math.clamp((input.Position.X - track.AbsolutePosition.X) / track.AbsoluteSize.X, 0, 1)
-			local val = minVal + (maxVal - minVal) * relX
-			currentValue = val
-			updateVisual(val)
-			if callback then callback(val) end
+			local rel = math.clamp((input.Position.X - trackBg.AbsolutePosition.X) / trackBg.AbsoluteSize.X, 0, 1)
+			currentVal = minVal + rel * (maxVal - minVal)
+			updateVal()
 		end
 	end)
 
-	hitArea.MouseEnter:Connect(function()
+	local hit = Instance.new("TextButton")
+	hit.Size = UDim2.new(1, 0, 0, 36)
+	hit.Position = UDim2.new(0, 0, 0, 0)
+	hit.BackgroundTransparency = 1
+	hit.Text = ""
+	hit.ZIndex = 8
+	hit.Parent = frame
+
+	hit.MouseEnter:Connect(function()
 		TweenService:Create(frame, TweenInfo.new(0.2), {BackgroundTransparency = 0.08}):Play()
 		TweenService:Create(stroke, TweenInfo.new(0.2), {Transparency = 0.45}):Play()
-		TweenService:Create(thumbGlow, TweenInfo.new(0.2), {BackgroundTransparency = 0.5}):Play()
+		TweenService:Create(thumbGlow, TweenInfo.new(0.2), {BackgroundTransparency = 0.4}):Play()
 	end)
-	hitArea.MouseLeave:Connect(function()
+	hit.MouseLeave:Connect(function()
 		TweenService:Create(frame, TweenInfo.new(0.25), {BackgroundTransparency = 0.18}):Play()
 		TweenService:Create(stroke, TweenInfo.new(0.25), {Transparency = 0.72}):Play()
-		TweenService:Create(thumbGlow, TweenInfo.new(0.25), {BackgroundTransparency = 0.7}):Play()
+		TweenService:Create(thumbGlow, TweenInfo.new(0.2), {BackgroundTransparency = 0.6}):Play()
 	end)
 
 	return frame
 end
 
 ------------------------------------------------------------------
--- BUTTON (action style)
+-- BUTTON
 ------------------------------------------------------------------
 local function createButton(name, order, callback)
 	local frame = Instance.new("Frame")
@@ -728,7 +670,6 @@ local function createButton(name, order, callback)
 
 	hit.MouseButton1Click:Connect(function()
 		ripple(frame, UDim2.fromOffset(frame.AbsoluteSize.X / 2, frame.AbsoluteSize.Y / 2), theme.accent)
-		-- pulse arrow
 		TweenService:Create(arrow, TweenInfo.new(0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
 			Position = UDim2.new(1, -38, 0.5, -16),
 		}):Play()
@@ -757,718 +698,7 @@ local function createButton(name, order, callback)
 end
 
 ------------------------------------------------------------------
--- KEYBIND ROW
-------------------------------------------------------------------
-local function createKeybind(name, order, defaultKey, callback)
-	local frame = Instance.new("Frame")
-	frame.Name = name .. "_Keybind"
-	frame.Size = UDim2.new(1, 0, 0, 56)
-	frame.BackgroundColor3 = theme.surface
-	frame.BackgroundTransparency = 0.18
-	frame.BorderSizePixel = 0
-	frame.LayoutOrder = order
-	frame.ZIndex = 3
-	frame.Parent = scrollbar
-	corner(frame, 12)
-
-	local stroke = Instance.new("UIStroke")
-	stroke.Color = theme.accent
-	stroke.Thickness = 1
-	stroke.Transparency = 0.72
-	stroke.Parent = frame
-
-	local glow = radialGlow(frame, theme.accent, 110, 4)
-	glow.AnchorPoint = Vector2.new(0.5, 0.5)
-	glow.Position = UDim2.fromScale(0.5, 0.5)
-	for _, d in ipairs(glow:GetChildren()) do d.BackgroundTransparency = 1 end
-
-	local label = Instance.new("TextLabel")
-	label.Size = UDim2.new(1, -110, 1, 0)
-	label.Position = UDim2.new(0, 16, 0, 0)
-	label.BackgroundTransparency = 1
-	label.Font = Enum.Font.GothamMedium
-	label.TextSize = 14
-	label.Text = name
-	label.TextColor3 = theme.text
-	label.TextXAlignment = Enum.TextXAlignment.Left
-	label.ZIndex = 4
-	label.Parent = frame
-
-	local keyBadge = Instance.new("TextButton")
-	keyBadge.Name = "KeyBadge"
-	keyBadge.Size = UDim2.fromOffset(72, 34)
-	keyBadge.Position = UDim2.new(1, -88, 0.5, -17)
-	keyBadge.BackgroundColor3 = theme.surfaceHi
-	keyBadge.BackgroundTransparency = 0.15
-	keyBadge.Text = defaultKey or "..."
-	keyBadge.Font = Enum.Font.GothamBold
-	keyBadge.TextSize = 13
-	keyBadge.TextColor3 = theme.accent
-	keyBadge.AutoButtonColor = false
-	keyBadge.ZIndex = 5
-	keyBadge.Parent = frame
-	corner(keyBadge, 8)
-
-	local keyStroke = Instance.new("UIStroke")
-	keyStroke.Color = theme.accent
-	keyStroke.Thickness = 1
-	keyStroke.Transparency = 0.5
-	keyStroke.Parent = keyBadge
-
-	local listening = false
-	local currentKey = defaultKey or "None"
-
-	local hit = Instance.new("TextButton")
-	hit.Size = UDim2.new(1, 0, 1, 0)
-	hit.BackgroundTransparency = 1
-	hit.Text = ""
-	hit.ZIndex = 6
-	hit.Parent = frame
-
-	hit.MouseButton1Click:Connect(function()
-		if listening then return end
-		listening = true
-		keyBadge.Text = "..."
-		TweenService:Create(keyBadge, TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-			BackgroundColor3 = theme.accent,
-		}):Play()
-		TweenService:Create(keyBadge, TweenInfo.new(0.2), {TextSize = 11}):Play()
-
-		task.spawn(function()
-			local waitConnection
-			waitConnection = UserInputService.InputBegan:Connect(function(input, gp)
-				if gp then return end
-				local keyName = input.KeyCode.Name
-				if keyName == "Unknown" then
-					keyName = input.UserInputType.Name
-				end
-				currentKey = keyName
-				keyBadge.Text = keyName
-				listening = false
-				TweenService:Create(keyBadge, TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
-					BackgroundColor3 = theme.surfaceHi,
-					TextSize = 13,
-				}):Play()
-				-- flash glow
-				for _, d in ipairs(glow:GetChildren()) do
-					d.BackgroundTransparency = 0.7
-				end
-				task.delay(0.3, function()
-					for _, d in ipairs(glow:GetChildren()) do
-						TweenService:Create(d, TweenInfo.new(0.4), {BackgroundTransparency = 1}):Play()
-					end
-				end)
-				if callback then callback(keyName) end
-				waitConnection:Disconnect()
-			end)
-		end)
-	end)
-
-	hit.MouseEnter:Connect(function()
-		TweenService:Create(frame, TweenInfo.new(0.2), {BackgroundTransparency = 0.08}):Play()
-		TweenService:Create(stroke, TweenInfo.new(0.2), {Transparency = 0.45}):Play()
-		TweenService:Create(keyStroke, TweenInfo.new(0.2), {Transparency = 0.3}):Play()
-	end)
-	hit.MouseLeave:Connect(function()
-		TweenService:Create(frame, TweenInfo.new(0.25), {BackgroundTransparency = 0.18}):Play()
-		TweenService:Create(stroke, TweenInfo.new(0.25), {Transparency = 0.72}):Play()
-		TweenService:Create(keyStroke, TweenInfo.new(0.25), {Transparency = 0.5}):Play()
-	end)
-
-	return frame
-end
-
-------------------------------------------------------------------
--- TOGGLE ROW
-------------------------------------------------------------------
-local function createToggle(name, order, defaultOn, callback)
-	local frame = Instance.new("Frame")
-	frame.Name = name .. "_Toggle"
-	frame.Size = UDim2.new(1, 0, 0, 56)
-	frame.BackgroundColor3 = theme.surface
-	frame.BackgroundTransparency = 0.18
-	frame.BorderSizePixel = 0
-	frame.LayoutOrder = order
-	frame.ZIndex = 3
-	frame.Parent = scrollbar
-	corner(frame, 12)
-
-	local stroke = Instance.new("UIStroke")
-	stroke.Color = theme.accent
-	stroke.Thickness = 1
-	stroke.Transparency = 0.72
-	stroke.Parent = frame
-
-	-- floating glow layers
-	local glow = radialGlow(frame, theme.accent, 120, 5)
-	glow.AnchorPoint = Vector2.new(1, 0.5)
-	glow.Position = UDim2.new(1, -36, 0.5, 0)
-	for _, d in ipairs(glow:GetChildren()) do d.BackgroundTransparency = 1 end
-
-	-- subtle particle field behind toggle
-	local particleHolder = Instance.new("Frame")
-	particleHolder.Size = UDim2.new(0, 80, 0, 80)
-	particleHolder.AnchorPoint = Vector2.new(1, 0.5)
-	particleHolder.Position = UDim2.new(1, -36, 0.5, 0)
-	particleHolder.BackgroundTransparency = 1
-	particleHolder.ZIndex = 2
-	particleHolder.Parent = frame
-	for i = 1, 6 do
-		local p = Instance.new("Frame")
-		p.Size = UDim2.fromOffset(math.random(2, 4), math.random(2, 4))
-		p.Position = UDim2.new(math.random(), math.random(), math.random(), math.random())
-		p.BackgroundColor3 = theme.accent
-		p.BackgroundTransparency = 1
-		p.BorderSizePixel = 0
-		p.ZIndex = 2
-		p.Parent = particleHolder
-		corner(p, 999)
-	end
-
-	local label = Instance.new("TextLabel")
-	label.Size = UDim2.new(1, -90, 1, 0)
-	label.Position = UDim2.new(0, 16, 0, 0)
-	label.BackgroundTransparency = 1
-	label.Font = Enum.Font.GothamMedium
-	label.TextSize = 14
-	label.Text = name
-	label.TextColor3 = theme.text
-	label.TextXAlignment = Enum.TextXAlignment.Left
-	label.ZIndex = 4
-	label.Parent = frame
-
-	-- toggle track
-	local track = Instance.new("Frame")
-	track.Name = "Track"
-	track.Size = UDim2.fromOffset(48, 26)
-	track.Position = UDim2.new(1, -64, 0.5, -13)
-	track.BackgroundColor3 = defaultOn and theme.accent or theme.surfaceHi
-	track.BackgroundTransparency = defaultOn and 0.1 or 0.3
-	track.BorderSizePixel = 0
-	track.ZIndex = 5
-	track.Parent = frame
-	corner(track, 13)
-
-	local trackStroke = Instance.new("UIStroke")
-	trackStroke.Color = theme.accent
-	trackStroke.Thickness = 1
-	trackStroke.Transparency = defaultOn and 0.5 or 0.75
-	trackStroke.Parent = track
-
-	-- toggle knob with inner glow
-	local knob = Instance.new("Frame")
-	knob.Name = "Knob"
-	knob.Size = UDim2.fromOffset(20, 20)
-	knob.Position = defaultOn and UDim2.new(1, -22, 0.5, -10) or UDim2.new(0, 3, 0.5, -10)
-	knob.BackgroundColor3 = theme.text
-	knob.BorderSizePixel = 0
-	knob.ZIndex = 6
-	knob.Parent = track
-	corner(knob, 10)
-
-	local knobGlow = Instance.new("Frame")
-	knobGlow.Size = UDim2.fromOffset(30, 30)
-	knobGlow.Position = UDim2.new(0.5, -15, 0.5, -15)
-	knobGlow.BackgroundTransparency = defaultOn and 0.6 or 1
-	knobGlow.BackgroundColor3 = theme.accent
-	knobGlow.BorderSizePixel = 0
-	knobGlow.ZIndex = 5
-	knobGlow.Parent = knob
-	corner(knobGlow, 15)
-
-	local isOn = defaultOn or false
-
-	-- ambient shimmer on knob when on
-	local shimmerDebounce = false
-	if isOn then
-		task.delay(0.5, function()
-			shimmerDebounce = true
-		end)
-	end
-
-	local hit = Instance.new("TextButton")
-	hit.Size = UDim2.new(1, 0, 1, 0)
-	hit.BackgroundTransparency = 1
-	hit.Text = ""
-	hit.ZIndex = 7
-	hit.Parent = frame
-
-	hit.MouseButton1Click:Connect(function()
-		isOn = not isOn
-		if isOn then
-			TweenService:Create(track, TweenInfo.new(0.25, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
-				BackgroundColor3 = theme.accent,
-				BackgroundTransparency = 0.1,
-			}):Play()
-			TweenService:Create(knob, TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
-				Position = UDim2.new(1, -22, 0.5, -10),
-			}):Play()
-			TweenService:Create(knobGlow, TweenInfo.new(0.3), {BackgroundTransparency = 0.6}):Play()
-			TweenService:Create(trackStroke, TweenInfo.new(0.2), {Transparency = 0.5}):Play()
-			-- burst glow
-			for _, d in ipairs(glow:GetChildren()) do
-				d.BackgroundTransparency = 0.5
-			end
-			task.delay(0.4, function()
-				for _, d in ipairs(glow:GetChildren()) do
-					TweenService:Create(d, TweenInfo.new(0.5), {BackgroundTransparency = 1}):Play()
-				end
-			end)
-			-- spawn floating particles
-			for _, p in ipairs(particleHolder:GetChildren()) do
-				if p:IsA("Frame") then
-					p.Position = UDim2.new(0.5, 0, 0.5, 0)
-					p.BackgroundTransparency = 0.4
-					TweenService:Create(p, TweenInfo.new(0.6, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-						Position = UDim2.new(math.random(), math.random(0.2, 0.8), math.random(), math.random(0.2, 0.8)),
-						BackgroundTransparency = 1,
-					}):Play()
-				end
-			end
-		else
-			TweenService:Create(track, TweenInfo.new(0.25), {
-				BackgroundColor3 = theme.surfaceHi,
-				BackgroundTransparency = 0.3,
-			}):Play()
-			TweenService:Create(knob, TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-				Position = UDim2.new(0, 3, 0.5, -10),
-			}):Play()
-			TweenService:Create(knobGlow, TweenInfo.new(0.25), {BackgroundTransparency = 1}):Play()
-			TweenService:Create(trackStroke, TweenInfo.new(0.2), {Transparency = 0.75}):Play()
-		end
-		if callback then callback(isOn) end
-	end)
-
-	hit.MouseEnter:Connect(function()
-		TweenService:Create(frame, TweenInfo.new(0.2), {BackgroundTransparency = 0.08}):Play()
-		TweenService:Create(stroke, TweenInfo.new(0.2), {Transparency = 0.45}):Play()
-		TweenService:Create(knob, TweenInfo.new(0.2, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
-			Size = UDim2.fromOffset(23, 23),
-		}):Play()
-	end)
-	hit.MouseLeave:Connect(function()
-		TweenService:Create(frame, TweenInfo.new(0.25), {BackgroundTransparency = 0.18}):Play()
-		TweenService:Create(stroke, TweenInfo.new(0.25), {Transparency = 0.72}):Play()
-		TweenService:Create(knob, TweenInfo.new(0.2), {
-			Size = UDim2.fromOffset(20, 20),
-		}):Play()
-	end)
-
-	return frame
-end
-
-------------------------------------------------------------------
--- SLIDER ROW
-------------------------------------------------------------------
-local function createSlider(name, order, minVal, maxVal, defaultVal, suffix, callback)
-	local frame = Instance.new("Frame")
-	frame.Name = name .. "_Slider"
-	frame.Size = UDim2.new(1, 0, 0, 80)
-	frame.BackgroundColor3 = theme.surface
-	frame.BackgroundTransparency = 0.18
-	frame.BorderSizePixel = 0
-	frame.LayoutOrder = order
-	frame.ZIndex = 3
-	frame.Parent = scrollbar
-	corner(frame, 12)
-
-	local stroke = Instance.new("UIStroke")
-	stroke.Color = theme.accent
-	stroke.Thickness = 1
-	stroke.Transparency = 0.72
-	stroke.Parent = frame
-
-	local glow = radialGlow(frame, theme.accent, 140, 4)
-	glow.AnchorPoint = Vector2.new(0.5, 0)
-	glow.Position = UDim2.new(0.5, 0, 0, 40)
-	for _, d in ipairs(glow:GetChildren()) do d.BackgroundTransparency = 1 end
-
-	local header = Instance.new("Frame")
-	header.Size = UDim2.new(1, -32, 0, 24)
-	header.Position = UDim2.new(0, 16, 0, 10)
-	header.BackgroundTransparency = 1
-	header.ZIndex = 4
-	header.Parent = frame
-
-	local label = Instance.new("TextLabel")
-	label.Size = UDim2.new(1, -80, 1, 0)
-	label.BackgroundTransparency = 1
-	label.Font = Enum.Font.GothamMedium
-	label.TextSize = 14
-	label.Text = name
-	label.TextColor3 = theme.text
-	label.TextXAlignment = Enum.TextXAlignment.Left
-	label.ZIndex = 5
-	label.Parent = header
-
-	local valueLabel = Instance.new("TextLabel")
-	valueLabel.Size = UDim2.new(0, 70, 1, 0)
-	valueLabel.Position = UDim2.new(1, -70, 0, 0)
-	valueLabel.BackgroundTransparency = 1
-	valueLabel.Font = Enum.Font.GothamBold
-	valueLabel.TextSize = 13
-	valueLabel.Text = tostring(defaultVal) .. (suffix or "")
-	valueLabel.TextColor3 = theme.accent
-	valueLabel.TextXAlignment = Enum.TextXAlignment.Right
-	valueLabel.ZIndex = 5
-	valueLabel.Parent = header
-
-	-- track background
-	local trackBg = Instance.new("Frame")
-	trackBg.Name = "TrackBg"
-	trackBg.Size = UDim2.new(1, -32, 0, 6)
-	trackBg.Position = UDim2.new(0, 16, 0, 48)
-	trackBg.BackgroundColor3 = theme.surfaceHi
-	trackBg.BackgroundTransparency = 0.3
-	trackBg.BorderSizePixel = 0
-	trackBg.ZIndex = 4
-	trackBg.Parent = frame
-	corner(trackBg, 3)
-
-	-- filled track
-	local fill = Instance.new("Frame")
-	fill.Name = "Fill"
-	fill.Size = UDim2.new(0, 0, 1, 0)
-	fill.BackgroundColor3 = theme.accent
-	fill.BorderSizePixel = 0
-	fill.ZIndex = 5
-	fill.Parent = trackBg
-	corner(fill, 3)
-
-	-- glow layer under fill
-	local fillGlow = Instance.new("Frame")
-	fillGlow.Name = "FillGlow"
-	fillGlow.Size = UDim2.new(1, 8, 1, 8)
-	fillGlow.Position = UDim2.new(0, -4, 0, -4)
-	fillGlow.BackgroundColor3 = theme.accent
-	fillGlow.BackgroundTransparency = 0.75
-	fillGlow.BorderSizePixel = 0
-	fillGlow.ZIndex = 4
-	fillGlow.Parent = fill
-	corner(fillGlow, 7)
-
-	-- thumb with inner glow
-	local thumb = Instance.new("Frame")
-	thumb.Name = "Thumb"
-	thumb.Size = UDim2.fromOffset(18, 18)
-	thumb.AnchorPoint = Vector2.new(0.5, 0.5)
-	thumb.Position = UDim2.new(0, 0, 0.5, 0)
-	thumb.BackgroundColor3 = theme.text
-	thumb.BorderSizePixel = 0
-	thumb.ZIndex = 6
-	thumb.Parent = trackBg
-	corner(thumb, 9)
-
-	local thumbGlow = Instance.new("Frame")
-	thumbGlow.Size = UDim2.fromOffset(28, 28)
-	thumbGlow.Position = UDim2.new(0.5, -14, 0.5, -14)
-	thumbGlow.BackgroundColor3 = theme.accent
-	thumbGlow.BackgroundTransparency = 0.6
-	thumbGlow.BorderSizePixel = 0
-	thumbGlow.ZIndex = 5
-	thumbGlow.Parent = thumb
-	corner(thumbGlow, 14)
-
-	local thumbStroke = Instance.new("UIStroke")
-	thumbStroke.Color = theme.accent
-	thumbStroke.Thickness = 1.5
-	thumbStroke.Transparency = 0.35
-	thumbStroke.Parent = thumb
-
-	local currentVal = defaultVal or minVal
-	local dragging = false
-
-	local function setFillAlpha(val)
-		local alpha = math.floor((val - minVal) / (maxVal - minVal) * 255)
-		local pos = UDim2.fromScale((val - minVal) / (maxVal - minVal), 1)
-		fill.Size = pos
-		thumb.Position = UDim2.new(pos.X.Scale, 0, 0.5, 0)
-	end
-	setFillAlpha(currentVal)
-
-	local function updateVal()
-		valueLabel.Text = tostring(math.floor(currentVal + 0.5)) .. (suffix or "")
-		setFillAlpha(currentVal)
-		if callback then callback(currentVal) end
-	end
-
-	local trackHit = Instance.new("TextButton")
-	trackHit.Name = "TrackHit"
-	trackHit.Size = UDim2.new(1, 20, 0, 30)
-	trackHit.Position = UDim2.new(0, -10, 0, -12)
-	trackHit.BackgroundTransparency = 1
-	trackHit.Text = ""
-	trackHit.ZIndex = 7
-	trackHit.Parent = trackBg
-
-	trackHit.MouseButton1Down:Connect(function()
-		dragging = true
-		TweenService:Create(thumb, TweenInfo.new(0.15, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
-			Size = UDim2.fromOffset(22, 22),
-		}):Play()
-		TweenService:Create(thumbGlow, TweenInfo.new(0.15), {
-			BackgroundTransparency = 0.3,
-		}):Play()
-		-- pulse glow layers
-		for _, d in ipairs(glow:GetChildren()) do
-			d.BackgroundTransparency = 0.6
-		end
-	end)
-
-	UserInputService.InputEnded:Connect(function(input)
-		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-			if dragging then
-				dragging = false
-				TweenService:Create(thumb, TweenInfo.new(0.2, Enum.EasingStyle.Elastic, Enum.EasingDirection.Out), {
-					Size = UDim2.fromOffset(18, 18),
-				}):Play()
-				TweenService:Create(thumbGlow, TweenInfo.new(0.2), {
-					BackgroundTransparency = 0.6,
-				}):Play()
-				for _, d in ipairs(glow:GetChildren()) do
-					TweenService:Create(d, TweenInfo.new(0.4), {BackgroundTransparency = 1}):Play()
-				end
-			end
-		end
-	end)
-
-	UserInputService.InputChanged:Connect(function(input)
-		if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
-			local rel = math.clamp((input.Position.X - trackBg.AbsolutePosition.X) / trackBg.AbsoluteSize.X, 0, 1)
-			currentVal = minVal + rel * (maxVal - minVal)
-			updateVal()
-		end
-	end)
-
-	local hit = Instance.new("TextButton")
-	hit.Size = UDim2.new(1, 0, 0, 36)
-	hit.Position = UDim2.new(0, 0, 0, 0)
-	hit.BackgroundTransparency = 1
-	hit.Text = ""
-	hit.ZIndex = 3
-	hit.Parent = frame
-
-	hit.MouseEnter:Connect(function()
-		TweenService:Create(frame, TweenInfo.new(0.2), {BackgroundTransparency = 0.08}):Play()
-		TweenService:Create(stroke, TweenInfo.new(0.2), {Transparency = 0.45}):Play()
-		TweenService:Create(thumbGlow, TweenInfo.new(0.2), {BackgroundTransparency = 0.4}):Play()
-	end)
-	hit.MouseLeave:Connect(function()
-		TweenService:Create(frame, TweenInfo.new(0.25), {BackgroundTransparency = 0.18}):Play()
-		TweenService:Create(stroke, TweenInfo.new(0.25), {Transparency = 0.72}):Play()
-		TweenService:Create(thumbGlow, TweenInfo.new(0.2), {BackgroundTransparency = 0.6}):Play()
-	end)
-
-	return frame
-end
-
-------------------------------------------------------------------
--- DROPDOWN ROW
-------------------------------------------------------------------
-local function createDropdown(name, order, options, defaultIdx, callback)
-	local frame = Instance.new("Frame")
-	frame.Name = name .. "_Dropdown"
-	frame.Size = UDim2.new(1, 0, 0, 56)
-	frame.BackgroundColor3 = theme.surface
-	frame.BackgroundTransparency = 0.18
-	frame.BorderSizePixel = 0
-	frame.LayoutOrder = order
-	frame.ZIndex = 3
-	frame.Parent = scrollbar
-	corner(frame, 12)
-
-	local stroke = Instance.new("UIStroke")
-	stroke.Color = theme.accent
-	stroke.Thickness = 1
-	stroke.Transparency = 0.72
-	stroke.Parent = frame
-
-	local glow = radialGlow(frame, theme.accent, 130, 5)
-	glow.AnchorPoint = Vector2.new(0.5, 0.5)
-	glow.Position = UDim2.fromScale(0.5, 0.5)
-	for _, d in ipairs(glow:GetChildren()) do d.BackgroundTransparency = 1 end
-
-	local label = Instance.new("TextLabel")
-	label.Size = UDim2.new(1, -150, 1, 0)
-	label.Position = UDim2.new(0, 16, 0, 0)
-	label.BackgroundTransparency = 1
-	label.Font = Enum.Font.GothamMedium
-	label.TextSize = 14
-	label.Text = name
-	label.TextColor3 = theme.text
-	label.TextXAlignment = Enum.TextXAlignment.Left
-	label.ZIndex = 4
-	label.Parent = frame
-
-	-- selection display
-	local selectedIdx = defaultIdx or 1
-	local selectedText = options[selectedIdx] or "Select..."
-
-	local selectionBox = Instance.new("TextButton")
-	selectionBox.Name = "SelectionBox"
-	selectionBox.Size = UDim2.fromOffset(120, 34)
-	selectionBox.Position = UDim2.new(1, -136, 0.5, -17)
-	selectionBox.BackgroundColor3 = theme.surfaceHi
-	selectionBox.BackgroundTransparency = 0.15
-	selectionBox.Text = selectedText
-	selectionBox.Font = Enum.Font.GothamMedium
-	selectionBox.TextSize = 13
-	selectionBox.TextColor3 = theme.accent
-	selectionBox.AutoButtonColor = false
-	selectionBox.ZIndex = 5
-	selectionBox.Parent = frame
-	corner(selectionBox, 8)
-
-	local selStroke = Instance.new("UIStroke")
-	selStroke.Color = theme.accent
-	selStroke.Thickness = 1
-	selStroke.Transparency = 0.55
-	selStroke.Parent = selectionBox
-
-	-- chevron arrow
-	local chevron = Instance.new("TextLabel")
-	chevron.Size = UDim2.fromOffset(16, 16)
-	chevron.Position = UDim2.new(1, -24, 0.5, -8)
-	chevron.BackgroundTransparency = 1
-	chevron.Font = Enum.Font.GothamBold
-	chevron.TextSize = 12
-	chevron.Text = "▼"
-	chevron.TextColor3 = theme.accent
-	chevron.TextTransparency = 0.3
-	chevron.ZIndex = 6
-	chevron.Parent = selectionBox
-
-	local open = false
-
-	-- dropdown list container (initially hidden)
-	local listContainer = Instance.new("Frame")
-	listContainer.Name = "ListContainer"
-	listContainer.Size = UDim2.new(1, 0, 0, 0)
-	listContainer.BackgroundColor3 = theme.surface
-	listContainer.BackgroundTransparency = 0.05
-	listContainer.BorderSizePixel = 0
-	listContainer.ClipsDescendants = true
-	listContainer.ZIndex = 10
-	listContainer.Visible = false
-	listContainer.Parent = frame
-	corner(listContainer, 12)
-
-	local listStroke = Instance.new("UIStroke")
-	listStroke.Color = theme.accent
-	listStroke.Thickness = 1
-	listStroke.Transparency = 0.5
-	listStroke.Parent = listContainer
-
-	local listLayout = Instance.new("UIListLayout")
-	listLayout.SortOrder = Enum.SortOrder.LayoutOrder
-	listLayout.Padding = UDim.new(0, 2)
-	listLayout.Parent = listContainer
-
-	local listPadding = Instance.new("UIPadding")
-	listPadding.PaddingTop = UDim.new(0, 4)
-	listPadding.PaddingBottom = UDim.new(0, 4)
-	listPadding.PaddingLeft = UDim.new(0, 8listPadding.PaddingRight = UDim.new(0, 8)
-
-	-- function to build option rows inside the dropdown
-	local function buildOptions()
-		for _, c in ipairs(listContainer:GetChildren()) do
-			if c:IsA("TextButton") then c:Destroy() end
-		end
-		for i, optText in ipairs(options) do
-			local optBtn = Instance.new("TextButton")
-			optBtn.Name = "Option_" .. i
-			optBtn.Size = UDim2.new(1, -16, 0, 32)
-			optBtn.BackgroundColor3 = i == selectedIdx and theme.surfaceHi or theme.surface
-			optBtn.BackgroundTransparency = i == selectedIdx and 0.1 or 0.4
-			optBtn.BorderSizePixel = 0
-			optBtn.Text = optText
-			optBtn.Font = Enum.Font.GothamMedium
-			optBtn.TextSize = 13
-			optBtn.TextColor3 = i == selectedIdx and theme.accent or theme.text
-			optBtn.TextXAlignment = Enum.TextXAlignment.Left
-			optBtn.TextTransparency = i == selectedIdx and 0 or 0.3
-			optBtn.AutoButtonColor = false
-			optBtn.ZIndex = 11
-			optBtn.LayoutOrder = i
-			optBtn.Parent = listContainer
-			corner(optBtn, 8)
-
-			local optPad = Instance.new("UIPadding")
-			optPad.PaddingLeft = UDim.new(0, 10)
-			optPad.Parent = optBtn
-
-			-- hover effect
-			optBtn.MouseEnter:Connect(function()
-				if i ~= selectedIdx then
-					TweenService:Create(optBtn, TweenInfo.new(0.15), {BackgroundTransparency = 0.25}):Play()
-					TweenService:Create(optBtn, TweenInfo.new(0.15), {TextTransparency = 0}):Play()
-				end
-			end)
-			optBtn.MouseLeave:Connect(function()
-				if i ~= selectedIdx then
-					TweenService:Create(optBtn, TweenInfo.new(0.15), {BackgroundTransparency = 0.4}):Play()
-					TweenService:Create(optBtn, TweenInfo.new(0.15), {TextTransparency = 0.3}):Play()
-				end
-			end)
-
-			optBtn.MouseButton1Click:Connect(function()
-				selectedIdx = i
-				selectedText = optText
-				selectionBox.Text = optText
-
-				-- update visuals
-				for j, c in ipairs(listContainer:GetChildren()) do
-					if c:IsA("TextButton") then
-						if j == selectedIdx then
-							TweenService:Create(c, TweenInfo.new(0.2), {BackgroundTransparency = 0.1, TextTransparency = 0}):Play()
-							TweenService:Create(c, TweenInfo.new(0.2), {TextColor3 = theme.accent}):Play()
-						else
-							TweenService:Create(c, TweenInfo.new(0.2), {BackgroundTransparency = 0.4, TextTransparency = 0.3}):Play()
-							TweenService:Create(c, TweenInfo.new(0.2), {TextColor3 = theme.text}):Play()
-						end
-					end
-				end
-
-				-- close after a small delay for visual feedback
-				task.delay(0.15, function()
-					toggleDropdown(false)
-				end)
-
-				if callback then callback(optText, i) end
-			end)
-		end
-	end
-
-	local function toggleDropdown(show)
-		if show == open then return end
-		open = show
-		if open then
-			buildOptions()
-			listContainer.Visible = true
-			local optCount = #options
-			local targetH = math.min(optCount * 34 + 12, 200)
-			frame.Size = UDim2.new(1, 0, 0, 56 + targetH)
-			listContainer.Size = UDim2.new(1, 0, 0, 0)
-			TweenService:Create(listContainer, TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {Size = UDim2.new(1, 0, 0, targetH)}):Play()
-			TweenService:Create(chevron, TweenInfo.new(0.2), {Rotation = 180, TextTransparency = 0}):Play()
-			TweenService:Create(frame, TweenInfo.new(0.2), {BackgroundTransparency = 0.08}):Play()
-		else
-			listContainer.Visible = false
-			frame.Size = UDim2.new(1, 0, 0, 56)
-			TweenService:Create(chevron, TweenInfo.new(0.2), {Rotation = 0, TextTransparency = 0.3}):Play()
-			TweenService:Create(frame, TweenInfo.new(0.2), {BackgroundTransparency = 0.18}):Play()
-		end
-	end
-
-	selectionBox.MouseButton1Click:Connect(function()
-		toggleDropdown(not open)
-	end)
-
-	return frame
-end
-
-------------------------------------------------------------------
--- KEYBIND ROW
+-- KEYBIND
 ------------------------------------------------------------------
 local function createKeybind(name, order, defaultKey, callback)
 	local frame = Instance.new("Frame")
@@ -1526,7 +756,6 @@ local function createKeybind(name, order, defaultKey, callback)
 	keyStroke.Transparency = 0.5
 	keyStroke.Parent = keyButton
 
-	-- decorative pulse on keybind
 	local pulse = Instance.new("Frame")
 	pulse.Size = UDim2.fromOffset(90, 32)
 	pulse.Position = UDim2.new(1, -106, 0.5, -16)
@@ -1538,7 +767,6 @@ local function createKeybind(name, order, defaultKey, callback)
 	corner(pulse, 8)
 
 	local listening = false
-	local currentKey = defaultKey or "..."
 
 	keyButton.MouseButton1Click:Connect(function()
 		if listening then return end
@@ -1549,8 +777,6 @@ local function createKeybind(name, order, defaultKey, callback)
 		TweenService:Create(pulse, TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.In, 0, false, 0.3), {BackgroundTransparency = 1}):Play()
 
 		task.wait()
-		local input = UserInputService:GetFocusedTextBox()
-		-- wait for next key press
 		local conn
 		conn = UserInputService.InputBegan:Connect(function(inp, gpe)
 			if gpe then return end
@@ -1560,7 +786,6 @@ local function createKeybind(name, order, defaultKey, callback)
 			elseif inp.UserInputType == Enum.UserInputType.MouseButton2 then
 				keyName = "Mouse2"
 			end
-			currentKey = keyName
 			keyButton.Text = keyName
 			listening = false
 			conn:Disconnect()
@@ -1576,6 +801,209 @@ local function createKeybind(name, order, defaultKey, callback)
 	keyButton.MouseLeave:Connect(function()
 		TweenService:Create(frame, TweenInfo.new(0.25), {BackgroundTransparency = 0.18}):Play()
 		TweenService:Create(stroke, TweenInfo.new(0.25), {Transparency = 0.72}):Play()
+	end)
+
+	return frame
+end
+
+------------------------------------------------------------------
+-- DROPDOWN
+------------------------------------------------------------------
+local function createDropdown(name, order, options, defaultIdx, callback)
+	local frame = Instance.new("Frame")
+	frame.Name = name .. "_Dropdown"
+	frame.Size = UDim2.new(1, 0, 0, 56)
+	frame.BackgroundColor3 = theme.surface
+	frame.BackgroundTransparency = 0.18
+	frame.BorderSizePixel = 0
+	frame.LayoutOrder = order
+	frame.ZIndex = 3
+	frame.Parent = scrollbar
+	corner(frame, 12)
+
+	local stroke = Instance.new("UIStroke")
+	stroke.Color = theme.accent
+	stroke.Thickness = 1
+	stroke.Transparency = 0.72
+	stroke.Parent = frame
+
+	local glow = radialGlow(frame, theme.accent, 130, 5)
+	glow.AnchorPoint = Vector2.new(0.5, 0.5)
+	glow.Position = UDim2.fromScale(0.5, 0.5)
+	for _, d in ipairs(glow:GetChildren()) do d.BackgroundTransparency = 1 end
+
+	local label = Instance.new("TextLabel")
+	label.Size = UDim2.new(1, -150, 1, 0)
+	label.Position = UDim2.new(0, 16, 0, 0)
+	label.BackgroundTransparency = 1
+	label.Font = Enum.Font.GothamMedium
+	label.TextSize = 14
+	label.Text = name
+	label.TextColor3 = theme.text
+	label.TextXAlignment = Enum.TextXAlignment.Left
+	label.ZIndex = 4
+	label.Parent = frame
+
+	local selectedIdx = defaultIdx or 1
+	local selectedText = options[selectedIdx] or "Select..."
+
+	local selectionBox = Instance.new("TextButton")
+	selectionBox.Name = "SelectionBox"
+	selectionBox.Size = UDim2.fromOffset(120, 34)
+	selectionBox.Position = UDim2.new(1, -136, 0.5, -17)
+	selectionBox.BackgroundColor3 = theme.surfaceHi
+	selectionBox.BackgroundTransparency = 0.15
+	selectionBox.Text = selectedText
+	selectionBox.Font = Enum.Font.GothamMedium
+	selectionBox.TextSize = 13
+	selectionBox.TextColor3 = theme.accent
+	selectionBox.AutoButtonColor = false
+	selectionBox.ZIndex = 5
+	selectionBox.Parent = frame
+	corner(selectionBox, 8)
+
+	local selStroke = Instance.new("UIStroke")
+	selStroke.Color = theme.accent
+	selStroke.Thickness = 1
+	selStroke.Transparency = 0.55
+	selStroke.Parent = selectionBox
+
+	local chevron = Instance.new("TextLabel")
+	chevron.Size = UDim2.fromOffset(16, 16)
+	chevron.Position = UDim2.new(1, -24, 0.5, -8)
+	chevron.BackgroundTransparency = 1
+	chevron.Font = Enum.Font.GothamBold
+	chevron.TextSize = 12
+	chevron.Text = "▼"
+	chevron.TextColor3 = theme.accent
+	chevron.TextTransparency = 0.3
+	chevron.ZIndex = 6
+	chevron.Parent = selectionBox
+
+	local open = false
+
+	local listContainer = Instance.new("Frame")
+	listContainer.Name = "ListContainer"
+	listContainer.Size = UDim2.new(1, 0, 0, 0)
+	listContainer.BackgroundColor3 = theme.surface
+	listContainer.BackgroundTransparency = 0.05
+	listContainer.BorderSizePixel = 0
+	listContainer.ClipsDescendants = true
+	listContainer.ZIndex = 10
+	listContainer.Visible = false
+	listContainer.Parent = frame
+	corner(listContainer, 12)
+
+	local listStroke = Instance.new("UIStroke")
+	listStroke.Color = theme.accent
+	listStroke.Thickness = 1
+	listStroke.Transparency = 0.5
+	listStroke.Parent = listContainer
+
+	local ddLayout = Instance.new("UIListLayout")
+	ddLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	ddLayout.Padding = UDim.new(0, 2)
+	ddLayout.Parent = listContainer
+
+	local listPadding = Instance.new("UIPadding")
+	listPadding.PaddingTop = UDim.new(0, 4)
+	listPadding.PaddingBottom = UDim.new(0, 4)
+	listPadding.PaddingLeft = UDim.new(0, 8)
+	listPadding.PaddingRight = UDim.new(0, 8)
+	listPadding.Parent = listContainer
+
+	local function buildOptions()
+		for _, c in ipairs(listContainer:GetChildren()) do
+			if c:IsA("TextButton") then c:Destroy() end
+		end
+		for i, optText in ipairs(options) do
+			local optBtn = Instance.new("TextButton")
+			optBtn.Name = "Option_" .. i
+			optBtn.Size = UDim2.new(1, -16, 0, 32)
+			optBtn.BackgroundColor3 = i == selectedIdx and theme.surfaceHi or theme.surface
+			optBtn.BackgroundTransparency = i == selectedIdx and 0.1 or 0.4
+			optBtn.BorderSizePixel = 0
+			optBtn.Text = optText
+			optBtn.Font = Enum.Font.GothamMedium
+			optBtn.TextSize = 13
+			optBtn.TextColor3 = i == selectedIdx and theme.accent or theme.text
+			optBtn.TextXAlignment = Enum.TextXAlignment.Left
+			optBtn.TextTransparency = i == selectedIdx and 0 or 0.3
+			optBtn.AutoButtonColor = false
+			optBtn.ZIndex = 11
+			optBtn.LayoutOrder = i
+			optBtn.Parent = listContainer
+			corner(optBtn, 8)
+
+			local optPad = Instance.new("UIPadding")
+			optPad.PaddingLeft = UDim.new(0, 10)
+			optPad.Parent = optBtn
+
+			optBtn.MouseEnter:Connect(function()
+				if i ~= selectedIdx then
+					TweenService:Create(optBtn, TweenInfo.new(0.15), {BackgroundTransparency = 0.25}):Play()
+					TweenService:Create(optBtn, TweenInfo.new(0.15), {TextTransparency = 0}):Play()
+				end
+			end)
+			optBtn.MouseLeave:Connect(function()
+				if i ~= selectedIdx then
+					TweenService:Create(optBtn, TweenInfo.new(0.15), {BackgroundTransparency = 0.4}):Play()
+					TweenService:Create(optBtn, TweenInfo.new(0.15), {TextTransparency = 0.3}):Play()
+				end
+			end)
+
+			optBtn.MouseButton1Click:Connect(function()
+				selectedIdx = i
+				selectedText = optText
+				selectionBox.Text = optText
+
+				for j, c in ipairs(listContainer:GetChildren()) do
+					if c:IsA("TextButton") then
+						if j == selectedIdx then
+							TweenService:Create(c, TweenInfo.new(0.2), {BackgroundTransparency = 0.1, TextTransparency = 0}):Play()
+							TweenService:Create(c, TweenInfo.new(0.2), {TextColor3 = theme.accent}):Play()
+						else
+							TweenService:Create(c, TweenInfo.new(0.2), {BackgroundTransparency = 0.4, TextTransparency = 0.3}):Play()
+							TweenService:Create(c, TweenInfo.new(0.2), {TextColor3 = theme.text}):Play()
+						end
+					end
+				end
+
+				task.delay(0.15, function()
+					if open then
+						open = false
+						listContainer.Visible = false
+						frame.Size = UDim2.new(1, 0, 0, 56)
+						TweenService:Create(chevron, TweenInfo.new(0.2), {Rotation = 0, TextTransparency = 0.3}):Play()
+						TweenService:Create(frame, TweenInfo.new(0.2), {BackgroundTransparency = 0.18}):Play()
+					end
+				end)
+
+				if callback then callback(optText, i) end
+			end)
+		end
+	end
+
+	selectionBox.MouseButton1Click:Connect(function()
+		open = not open
+		if open then
+			buildOptions()
+			listContainer.Visible = true
+			local optCount = #options
+			local targetH = math.min(optCount * 34 + 12, 200)
+			frame.Size = UDim2.new(1, 0, 0, 56 + targetH)
+			listContainer.Size = UDim2.new(1, 0, 0, 0)
+			TweenService:Create(listContainer, TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+				Size = UDim2.new(1, 0, 0, targetH)
+			}):Play()
+			TweenService:Create(chevron, TweenInfo.new(0.2), {Rotation = 180, TextTransparency = 0}):Play()
+			TweenService:Create(frame, TweenInfo.new(0.2), {BackgroundTransparency = 0.08}):Play()
+		else
+			listContainer.Visible = false
+			frame.Size = UDim2.new(1, 0, 0, 56)
+			TweenService:Create(chevron, TweenInfo.new(0.2), {Rotation = 0, TextTransparency = 0.3}):Play()
+			TweenService:Create(frame, TweenInfo.new(0.2), {BackgroundTransparency = 0.18}):Play()
+		end
 	end)
 
 	return frame
@@ -1669,16 +1097,6 @@ local function notify(title, text, duration)
 	bodyLbl.LayoutOrder = 2
 	bodyLbl.Parent = notif
 
-	-- animate in
-	notif.Size = UDim2.new(1, 0, 0, 0)
-	task.delay(0.05, function()
-		TweenService:Create(notif, TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
-			Size = UDim2.new(1, 0, 0, 0)
-		}):Play()
-		-- Use AutomaticSize, just fade it in
-	end)
-
-	-- auto remove
 	task.delay(duration, function()
 		TweenService:Create(notif, TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
 			BackgroundTransparency = 1
@@ -1688,7 +1106,7 @@ local function notify(title, text, duration)
 		TweenService:Create(bodyLbl, TweenInfo.new(0.3), {TextTransparency = 1}):Play()
 		TweenService:Create(accentBar, TweenInfo.new(0.3), {BackgroundTransparency = 1}):Play()
 		task.delay(0.35, function()
-			notif:Destroy()
+			if notif and notif.Parent then notif:Destroy() end
 		end)
 	end)
 
@@ -1696,7 +1114,7 @@ local function notify(title, text, duration)
 end
 
 ------------------------------------------------------------------
--- PARTICLE SYSTEM (floating ambient particles behind the panel)
+-- BACKGROUND PARTICLES (animated)
 ------------------------------------------------------------------
 local particleContainer = Instance.new("Frame")
 particleContainer.Name = "Particles"
@@ -1762,17 +1180,21 @@ end
 RunService.RenderStepped:Connect(function(dt)
 	updateParticles(dt)
 
-	-- animate slider thumb glow pulse
-	if sliderFrame then
-		local t = os.clock()
-		-- subtle pulse effect handled by tweens already
+	-- mouse glow lerp
+	mouseCurrent = mouseCurrent:Lerp(mouseTarget, math.clamp(dt * 4, 0, 1))
+	mouseGlow.Position = UDim2.fromScale(mouseCurrent.X, mouseCurrent.Y)
+
+	-- nebula drift
+	local t = os.clock()
+	for _, n in ipairs(nebula) do
+		local drift = math.sin(t * 0.3 + n.speed) * 20
+		n.blob.Position = n.base + UDim2.fromOffset(drift, drift * 0.5)
 	end
 end)
 
 ------------------------------------------------------------------
 -- BUILD THE UI
 ------------------------------------------------------------------
--- Toggle
 createToggle("God Mode", 1, true, function(state)
 	notify("⚡ God Mode", state and "You are now invincible!" or "God mode disabled.", 3)
 end)
@@ -1781,32 +1203,28 @@ createToggle("Infinite Jump", 2, false, function(state)
 	notify("🦘 Infinite Jump", state and "Jump forever!" or "Jump reset.", 3)
 end)
 
--- Slider
 createSlider("Walk Speed", 3, 0, 250, 16, function(val)
-	-- placeholder callback
+	-- hook your logic here
 end)
 
 createSlider("Jump Power", 4, 0, 500, 50, function(val)
-	-- placeholder callback
+	-- hook your logic here
 end)
 
--- Dropdown
 createDropdown("Game Mode", 5, {"Classic", "Hardcore", "Speed Run", "Challenge"}, 1, function(name)
 	notify("🎮 Mode Changed", "Switched to " .. name, 3)
 end)
 
--- Keybind
 createKeybind("Toggle Fly", 6, "F", function(key)
 	notify("⌨️ Keybind", "Fly key set to " .. key, 2)
 end)
 
--- Initial notification
 task.delay(0.5, function()
 	notify("✨ UI Loaded", "Welcome to the enhanced panel!", 5)
 end)
 
 ------------------------------------------------------------------
--- TOP BAR DECORATION (animated gradient line)
+-- TOP BAR DECORATION
 ------------------------------------------------------------------
 local topBar = Instance.new("Frame")
 topBar.Name = "TopBar"
@@ -1819,7 +1237,6 @@ topBar.ZIndex = 20
 topBar.Parent = panel
 corner(topBar, 2)
 
--- Animate a shimmer along the top bar
 local shimmer = Instance.new("Frame")
 shimmer.Size = UDim2.fromOffset(80, 3)
 shimmer.Position = UDim2.new(-0.2, 0, 0, 0)
@@ -1836,21 +1253,20 @@ local shimmerTween = TweenService:Create(shimmer, TweenInfo.new(2.5, Enum.Easing
 shimmerTween:Play()
 
 ------------------------------------------------------------------
--- BACKGROUND BLUR ON PANEL (fake depth)
+-- BACKGROUND BLUR BEHIND PANEL
 ------------------------------------------------------------------
 local bgBlur = Instance.new("Frame")
 bgBlur.Name = "BgBlur"
-bgBlur.Size = UDim2.new(1, 40, 1, 40)
-bgBlur.Position = UDim2.new(0.5, -230, 0.5, -260)
-bgBlur.AnchorPoint = Vector2.new(0, 0)
+bgBlur.Size = UDim2.fromOffset(480, 540)
+bgBlur.Position = UDim2.new(0.5, 0, 0.5, 0)
+bgBlur.AnchorPoint = Vector2.new(0.5, 0.5)
 bgBlur.BackgroundColor3 = Color3.new(0, 0, 0)
 bgBlur.BackgroundTransparency = 0.85
 bgBlur.BorderSizePixel = 0
 bgBlur.ZIndex = -1
 bgBlur.Parent = screenGui
-corner(bgBlur, 20)
+corner(bgBlur, 24)
 
--- Add a subtle gradient overlay to the blur
 local gradOverlay = Instance.new("Frame")
 gradOverlay.Size = UDim2.new(1, 0, 1, 0)
 gradOverlay.BackgroundColor3 = theme.accent
@@ -1858,10 +1274,10 @@ gradOverlay.BackgroundTransparency = 0.92
 gradOverlay.BorderSizePixel = 0
 gradOverlay.ZIndex = 0
 gradOverlay.Parent = bgBlur
-corner(gradOverlay, 20)
+corner(gradOverlay, 24)
 
 ------------------------------------------------------------------
--- PANEL TITLE WITH ICON AND SUBTITLE
+-- PANEL TITLE / HEADER
 ------------------------------------------------------------------
 local titleFrame = Instance.new("Frame")
 titleFrame.Name = "TitleFrame"
@@ -1869,7 +1285,6 @@ titleFrame.Size = UDim2.new(1, 0, 0, 60)
 titleFrame.BackgroundTransparency = 1
 titleFrame.ZIndex = 5
 titleFrame.Parent = panel
-titleFrame.LayoutOrder = 0
 
 local titleIcon = Instance.new("TextLabel")
 titleIcon.Size = UDim2.fromOffset(28, 28)
@@ -1883,19 +1298,26 @@ titleIcon.ZIndex = 6
 titleIcon.Parent = titleFrame
 
 local titleText = Instance.new("TextLabel")
-titleText.Size = UDim2.new(1, -60, 0, 20)
+titleText.Size = UDim2.new(1, -160, 0, 20)
 titleText.Position = UDim2.new(0, 50, 0, 6)
 titleText.BackgroundTransparency = 1
 titleText.Font = Enum.Font.GothamBold
 titleText.TextSize = 18
-titleText.Text = "Control Panel"
+titleText.Text = "✦ NEON CHEAT MENU"
 titleText.TextColor3 = theme.text
 titleText.TextXAlignment = Enum.TextXAlignment.Left
 titleText.ZIndex = 6
 titleText.Parent = titleFrame
+local titleGrad = Instance.new("UIGradient")
+titleGrad.Color = ColorSequence.new({
+	ColorSequenceKeypoint.new(0, theme.cyan),
+	ColorSequenceKeypoint.new(0.5, theme.accent),
+	ColorSequenceKeypoint.new(1, theme.pink),
+})
+titleGrad.Parent = titleText
 
 local subtitleText = Instance.new("TextLabel")
-subtitleText.Size = UDim2.new(1, -60, 0, 16)
+subtitleText.Size = UDim2.new(1, -160, 0, 16)
 subtitleText.Position = UDim2.new(0, 50, 0, 26)
 subtitleText.BackgroundTransparency = 1
 subtitleText.Font = Enum.Font.GothamMedium
@@ -1906,7 +1328,6 @@ subtitleText.TextXAlignment = Enum.TextXAlignment.Left
 subtitleText.ZIndex = 6
 subtitleText.Parent = titleFrame
 
--- Decorative line under title
 local titleLine = Instance.new("Frame")
 titleLine.Size = UDim2.new(1, -32, 0, 1)
 titleLine.Position = UDim2.new(0, 16, 0, 50)
@@ -1917,17 +1338,11 @@ titleLine.ZIndex = 5
 titleLine.Parent = titleFrame
 corner(titleLine, 1)
 
--- Adjust panel layout to account for the title
--- (The scrollbar's UIListLayout will handle it via LayoutOrder)
-titleFrame.LayoutOrder = -1
-
-------------------------------------------------------------------
--- CLOSE / MINIMIZE BUTTONS
-------------------------------------------------------------------
+-- Close button
 local closeBtn = Instance.new("TextButton")
 closeBtn.Name = "CloseBtn"
 closeBtn.Size = UDim2.fromOffset(24, 24)
-closeBtn.Position = UDim2.new(1, -40- 10, 8)
+closeBtn.Position = UDim2.new(1, -32, 0, 8)
 closeBtn.BackgroundTransparency = 1
 closeBtn.Font = Enum.Font.GothamBold
 closeBtn.TextSize = 16
@@ -1944,23 +1359,19 @@ closeBtn.MouseLeave:Connect(function()
 end)
 closeBtn.MouseButton1Click:Connect(function()
 	local closeAnim = TweenService:Create(panel, TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.In), {
-		Size = UDim2.new(0, 0, 0, 0),
+		Size = UDim2.fromOffset(0, 0),
 		BackgroundTransparency = 1
 	})
-	local fadeAnim = TweenService:Create(closeBtn, TweenInfo.new(0.2), {
-		BackgroundTransparency = 1,
-		TextTransparency = 1
-	})
 	closeAnim:Play()
-	fadeAnim:Play()
 	task.wait(0.4)
 	panel.Visible = false
 end)
 
+-- Minimize button
 local minBtn = Instance.new("TextButton")
 minBtn.Name = "MinBtn"
 minBtn.Size = UDim2.fromOffset(24, 24)
-minBtn.Position = UDim2.new(1, -68, 0, 8)
+minBtn.Position = UDim2.new(1, -60, 0, 8)
 minBtn.BackgroundTransparency = 1
 minBtn.Font = Enum.Font.GothamBold
 minBtn.TextSize = 16
@@ -1980,76 +1391,26 @@ local minimized = false
 minBtn.MouseButton1Click:Connect(function()
 	minimized = not minimized
 	if minimized then
-		local shrinkAnim = TweenService:Create(panel, TweenInfo.new(0.4, Enum.EasingStyle.Back, Enum.EasingDirection.In), {
-			Size = UDim2.fromOffset(panel.AbsoluteSize.X, 60)
-		})
+		TweenService:Create(panel, TweenInfo.new(0.4, Enum.EasingStyle.Back, Enum.EasingDirection.In), {
+			Size = UDim2.fromOffset(460, 60)
+		}):Play()
 		minBtn.Text = "▢"
-		shrinkAnim:Play()
 	else
-		local expandAnim = TweenService:Create(panel, TweenInfo.new(0.4, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+		TweenService:Create(panel, TweenInfo.new(0.4, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
 			Size = UDim2.fromOffset(460, 520)
-		})
+		}):Play()
 		minBtn.Text = "—"
-		expandAnim:Play()
 	end
 end)
 
 ------------------------------------------------------------------
--- PARTICLE SYSTEM (floating ambient particles behind panel)
-------------------------------------------------------------------
-local particleContainer = Instance.new("Frame")
-particleContainer.Name = "Particles"
-particleContainer.Size = UDim2.new(1, 0, 1, 0)
-particleContainer.BackgroundTransparency = 1
-particleContainer.ZIndex = -2
-particleContainer.Parent = screenGui
-
-for i = 1, 18 do
-	local dot = Instance.new("Frame")
-	dot.Name = "Particle" .. i
-	local sizeVal = math.random(2, 5)
-	dot.Size = UDim2.fromOffset(sizeVal, sizeVal)
-	dot.Position = UDim2.new(math.random() * 1, 0, math.random() * 1, 0)
-	dot.AnchorPoint = Vector2.new(0.5, 0.5)
-	dot.BackgroundColor3 = theme.accent
-	dot.BackgroundTransparency = math.random(40, 80) / 100
-	dot.BorderSizePixel = 0
-	dot.ZIndex = -2
-	dot.Parent = particleContainer
-	corner(dot, sizeVal)
-
-	-- Animate each particle floating upward slowly
-	local duration = math.random(4, 10)
-	local targetY = -0.1 - math.random() * 0.3
-	local endTransparency = math.random(60, 100) / 100
-
-	local function animateParticle()
-		local startX = dot.Position.X.Scale
-		local startY = dot.Position.Y.Scale
-		local endX = startX + (math.random() - 0.5) * 0.15
-		local tw = TweenService:Create(dot, TweenInfo.new(duration, Enum.EasingStyle.Linear), {
-			Position = UDim2.new(endX, 0, targetY, 0),
-			BackgroundTransparency = endTransparency
-		})
-		tw:Play()
-		tw.Completed:Connect(function()
-			dot.Position = UDim2.new(math.random() * 1, 0, 1.1, 0)
-			dot.BackgroundTransparency = math.random(40, 80) / 100
-			animateParticle()
-		end)
-	end
-
-	task.delay(math.random() * duration * 0.5, animateParticle)
-end
-
-------------------------------------------------------------------
--- GLOW RING AROUND PANEL (pulsing glow border)
+-- GLOW RING AROUND PANEL
 ------------------------------------------------------------------
 local glowRing = Instance.new("Frame")
 glowRing.Name = "GlowRing"
-glowRing.Size = UDim2.new(1, 16, 1, 16)
-glowRing.Position = UDim2.new(0.5, -238, 0.5, -268)
-glowRing.AnchorPoint = Vector2.new(0, 0)
+glowRing.Size = UDim2.fromOffset(476, 536)
+glowRing.Position = UDim2.new(0.5, 0, 0.5, 0)
+glowRing.AnchorPoint = Vector2.new(0.5, 0.5)
 glowRing.BackgroundColor3 = theme.accent
 glowRing.BackgroundTransparency = 0.88
 glowRing.BorderSizePixel = 0
@@ -2057,17 +1418,16 @@ glowRing.ZIndex = -3
 glowRing.Parent = screenGui
 corner(glowRing, 28)
 
--- Pulse animation
-local pulseUp = TweenService:Create(glowRing, TweenInfo.new(1.8, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, 0, false), {
-	BackgroundTransparency = 0.94,
-	Size = UDim2.new(1, 26, 1, 26)
-})
 local function startPulse()
+	local pulseUp = TweenService:Create(glowRing, TweenInfo.new(1.8, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), {
+		BackgroundTransparency = 0.94,
+		Size = UDim2.fromOffset(486, 546)
+	})
 	pulseUp:Play()
 	pulseUp.Completed:Connect(function()
-		local pulseDown = TweenService:Create(glowRing, TweenInfo.new(1.8, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, 0, false), {
+		local pulseDown = TweenService:Create(glowRing, TweenInfo.new(1.8, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), {
 			BackgroundTransparency = 0.88,
-			Size = UDim2.new(1, 16, 1, 16)
+			Size = UDim2.fromOffset(476, 536)
 		})
 		pulseDown:Play()
 		pulseDown.Completed:Connect(startPulse)
@@ -2076,11 +1436,8 @@ end
 startPulse()
 
 ------------------------------------------------------------------
--- HOVER SHIMMER EFFECT ON EACH ROW (glow on mouse enter)
+-- HOVER SHIMMER ON ROWS
 ------------------------------------------------------------------
--- We'll connect to every frame child inside the scrollFrame that
--- represents a UI row (toggle, slider, dropdown, keybind).
--- This is done by iterating the children after they are created.
 task.delay(0.2, function()
 	for _, child in ipairs(scrollFrame:GetChildren()) do
 		if child:IsA("Frame") or child:IsA("TextButton") then
@@ -2104,101 +1461,62 @@ task.delay(0.2, function()
 end)
 
 ------------------------------------------------------------------
--- NOTIFICATION STYLING OVERRIDE (add entrance animation)
+-- NOTIFICATION SLIDE-IN
 ------------------------------------------------------------------
--- The original notify function is assumed to create a frame.
--- We'll wrap/extend it here: every time notify is called, find
--- the most recent notification frame and animate it in.
 task.delay(0.3, function()
-	-- Patch: listen for new children added to notifContainer
 	if notifContainer then
 		notifContainer.ChildAdded:Connect(function(child)
 			if child:IsA("Frame") then
-				child.Position = UDim2.new(0, child.Position.X.Offset + 40, 0, child.Position.Y.Offset)
+				child.Position = UDim2.new(0, 40, 0, 0)
 				child.BackgroundTransparency = 1
-				local slideIn = TweenService:Create(child, TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
-					Position = UDim2.new(0, child.Position.X.Offset - 40, 0, child.Position.Y.Offset),
+				TweenService:Create(child, TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+					Position = UDim2.new(0, 0, 0, 0),
 					BackgroundTransparency = 0.05
-				})
-				slideIn:Play()
+				}):Play()
 			end
 		end)
 	end
 end)
 
 ------------------------------------------------------------------
--- DRAG HANDLING FOR PANEL (visual feedback)
+-- DRAG HANDLING
 ------------------------------------------------------------------
 local isDragging = false
-local dragStart, dragInput
-local dragConnection
+local dragStart = nil
 
-local function updateDrag(input)
-	local delta = input.Position - dragStart
-	panel.Position = UDim2.new(
-		panel.Position.X.Scale,
-		panel.Position.X.Offset + delta.X,
-		panel.Position.Y.Scale,
-		panel.Position.Y.Offset + delta.Y
-	)
-	-- Also move glowRing and bgBlur along with panel
-	glowRing.Position = UDim2.new(0.5, panel.Position.X.Offset - glowRing.Size.X.Offset / 2, 0.5, panel.Position.Y.Offset - glowRing.Size.Y.Offset / 2)
-	bgBlur.Position = UDim2.new(0.5, panel.Position.X.Offset - bgBlur.Size.X.Offset / 2, 0.5, panel.Position.Y.Offset - bgBlur.Size.Y.Offset / 2)
+local function applyDrag(delta)
+	panel.Position = UDim2.new(0.5, panel.Position.X.Offset + delta.X, 0.5, panel.Position.Y.Offset + delta.Y)
+	glowRing.Position = UDim2.new(0.5, panel.Position.X.Offset, 0.5, panel.Position.Y.Offset)
+	bgBlur.Position = UDim2.new(0.5, panel.Position.X.Offset, 0.5, panel.Position.Y.Offset)
 end
 
-local function startDrag(input)
-	isDragging = true
-	dragStart = input.Position
-	dragInput = input
-	-- Visual feedback: dim shimmer during drag
-	TweenService:Create(shimmer, TweenInfo.new(0.15), {BackgroundTransparency = 0.8}):Play()
-	if dragConnection then dragConnection:Disconnect() end
-	dragConnection = input.Changed:Connect(function()
-		if input.UserInputState == Enum.UserInputState.End then
-			isDragging = false
-			dragConnection:Disconnect()
-			TweenService:Create(shimmer, TweenInfo.new(0.3), {BackgroundTransparency = 0.5}):Play()
-		end
-	end)
-end
-
-local function update(input)
-	if isDragging then
-		updateDrag(input)
-	end
-end
-
--- Connect to the title bar area for dragging
 titleFrame.InputBegan:Connect(function(input)
 	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-		startDrag(input)
+		isDragging = true
+		dragStart = input.Position
+		TweenService:Create(shimmer, TweenInfo.new(0.15), {BackgroundTransparency = 0.8}):Play()
 	end
 end)
 
 titleFrame.InputEnded:Connect(function(input)
 	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-		isDragging = false
+		if isDragging then
+			isDragging = false
+			TweenService:Create(shimmer, TweenInfo.new(0.3), {BackgroundTransparency = 0.5}):Play()
+		end
 	end
 end)
 
--- Also connect to UserInputService for smooth dragging outside titleFrame
 UserInputService.InputChanged:Connect(function(input)
-	if isDragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+	if isDragging and dragStart and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
 		local delta = input.Position - dragStart
-		panel.Position = UDim2.new(
-			panel.Position.X.Scale,
-			panel.Position.X.Offset + delta.X,
-			panel.Position.Y.Scale,
-			panel.Position.Y.Offset + delta.Y
-		)
-		glowRing.Position = UDim2.new(0.5, panel.Position.X.Offset - glowRing.Size.X.Offset / 2, 0.5, panel.Position.Y.Offset - glowRing.Size.Y.Offset / 2)
-		bgBlur.Position = UDim2.new(0.5, panel.Position.X.Offset - bgBlur.Size.X.Offset / 2, 0.5, panel.Position.Y.Offset - bgBlur.Size.Y.Offset / 2)
+		applyDrag(delta)
 		dragStart = input.Position
 	end
 end)
 
 ------------------------------------------------------------------
--- KEYBOARD SHORTCUT TO TOGGLE PANEL
+-- KEYBOARD SHORTCUT (K o RightShift)
 ------------------------------------------------------------------
 UserInputService.InputBegan:Connect(function(input, gameProcessed)
 	if gameProcessed then return end
@@ -2207,33 +1525,31 @@ UserInputService.InputBegan:Connect(function(input, gameProcessed)
 		if panel.Visible then
 			panel.Size = UDim2.fromOffset(0, 0)
 			panel.BackgroundTransparency = 1
-			local openAnim = TweenService:Create(panel, TweenInfo.new(0.45, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+			TweenService:Create(panel, TweenInfo.new(0.45, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
 				Size = UDim2.fromOffset(460, 520),
-				BackgroundTransparency = 0.03
-			})
-			openAnim:Play()
+				BackgroundTransparency = 0.08
+			}):Play()
 		else
-			local closeAnim2 = TweenService:Create(panel, TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.In), {
+			TweenService:Create(panel, TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.In), {
 				Size = UDim2.fromOffset(0, 0),
 				BackgroundTransparency = 1
-			})
-			closeAnim2:Play()
+			}):Play()
 		end
 		notify("⌨️ Panel Toggle", "Use K or Right Shift", 2)
 	end
 end)
 
 ------------------------------------------------------------------
--- FINAL POLISH: Add a version watermark
+-- VERSION LABEL
 ------------------------------------------------------------------
 local versionLabel = Instance.new("TextLabel")
 versionLabel.Name = "VersionLabel"
-versionLabel.Size = UDim2.fromOffset(80, 14)
-versionLabel.Position = UDim2.new(1, -92, 1, -20)
+versionLabel.Size = UDim2.fromOffset(120, 14)
+versionLabel.Position = UDim2.new(1, -132, 1, -20)
 versionLabel.BackgroundTransparency = 1
 versionLabel.Font = Enum.Font.GothamMedium
 versionLabel.TextSize = 9
-versionLabel.Text = "v2.0 • enhanced"
+versionLabel.Text = "v2.1 • fixed"
 versionLabel.TextColor3 = theme.textDim
 versionLabel.TextTransparency = 0.4
 versionLabel.TextXAlignment = Enum.TextXAlignment.Right
@@ -2241,17 +1557,16 @@ versionLabel.ZIndex = 10
 versionLabel.Parent = panel
 
 ------------------------------------------------------------------
--- OPENING SEQUENCE: entrance animation for panel
+-- OPENING ANIMATION
 ------------------------------------------------------------------
 panel.Size = UDim2.fromOffset(0, 0)
 panel.Position = UDim2.new(0.5, 0, 0.5, 0)
 panel.AnchorPoint = Vector2.new(0.5, 0.5)
 
 task.delay(0.15, function()
-	local entrance = TweenService:Create(panel, TweenInfo.new(0.6, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+	TweenService:Create(panel, TweenInfo.new(0.6, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
 		Size = UDim2.fromOffset(460, 520)
-	})
-	entrance:Play()
+	}):Play()
 end)
 
-print("✅ Enhanced UI with visual effects loaded successfully!")
+print("✅ NeonHud v2.1 loaded successfully!")
